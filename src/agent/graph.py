@@ -5,6 +5,12 @@ Defines the agent workflow as a state machine using LangGraph.
 """
 
 from datetime import datetime
+from time import perf_counter
+from uuid import uuid4
+from contextvars import ContextVar
+import logging
+
+_trace = ContextVar('query_trace', default=None)
 from typing import Any, Dict
 
 from langgraph.graph import END, StateGraph
@@ -44,7 +50,7 @@ class AnalystAgent:
         self.settings = get_settings()
 
         self.rag = get_rag_retriever(
-            persist_dir=self.config.llm.provider  # Placeholder
+            persist_dir=self.settings.chroma_persist_dir
         )
         self.sql_generator = SQLGenerator(self.config.llm)
         self.sql_validator = SQLValidator(self.config.safety)
@@ -62,19 +68,30 @@ class AnalystAgent:
         # Build graph
         self.graph = self._build_graph()
 
+    def _timed(self, name, node):
+        def run(state):
+            start = perf_counter()
+            try:
+                return node(state)
+            finally:
+                trace = _trace.get()
+                if trace is not None:
+                    trace['stage_latency_ms'][name] = (perf_counter() - start) * 1000
+        return run
+
     def _build_graph(self) -> StateGraph:
         """Build LangGraph state machine."""
         workflow = StateGraph(AgentGraphState)
 
         # Add nodes
-        workflow.add_node("interpret", self.interpret_node)
-        workflow.add_node("retrieve", self.retrieve_node)
-        workflow.add_node("plan", self.plan_node)
-        workflow.add_node("generate_sql", self.generate_sql_node)
-        workflow.add_node("validate", self.validate_node)
-        workflow.add_node("execute", self.execute_node)
-        workflow.add_node("respond", self.respond_node)
-        workflow.add_node("audit", self.audit_node)
+        workflow.add_node("interpret", self._timed("interpret", self.interpret_node))
+        workflow.add_node("retrieve", self._timed("retrieve", self.retrieve_node))
+        workflow.add_node("plan", self._timed("plan", self.plan_node))
+        workflow.add_node("generate_sql", self._timed("generate_sql", self.generate_sql_node))
+        workflow.add_node("validate", self._timed("validate", self.validate_node))
+        workflow.add_node("execute", self._timed("execute", self.execute_node))
+        workflow.add_node("respond", self._timed("respond", self.respond_node))
+        workflow.add_node("audit", self._timed("audit", self.audit_node))
 
         # Define edges (workflow)
         workflow.set_entry_point("interpret")
@@ -220,7 +237,7 @@ class AnalystAgent:
             transparency = TransparencyInfo(
                 sql_executed=validated_sql.sql,
                 definitions_used=context.metric_definitions,
-                tables_accessed=validated_sql.validation_result.checks_performed.keys(),
+                tables_accessed=sorted(self.sql_validator._extract_tables(__import__('sqlglot').parse_one(validated_sql.sql, read='postgres'))) if validated_sql.validation_result.is_safe else [],
                 assumptions=state["generated_sql"].assumptions if state.get("generated_sql") else [],
                 citations=context.citations,
                 business_rules_applied=[],
@@ -351,8 +368,23 @@ class AnalystAgent:
         }
 
         # Run graph
-        final_state = self.graph.invoke(initial_state)
-        return final_state
+        trace = {"trace_id": uuid4().hex, "stage_latency_ms": {}}
+        token = _trace.set(trace)
+        start = perf_counter()
+        try:
+            final_state = self.graph.invoke(initial_state)
+            response = final_state.get("response")
+            if response:
+                response.metadata.trace_id = trace["trace_id"]
+                response.metadata.total_latency_ms = (perf_counter() - start) * 1000
+                response.metadata.stage_latency_ms = trace["stage_latency_ms"]
+                response.metadata.agent_state_history = final_state["state_history"]
+                validated = final_state.get("validated_sql")
+                response.metadata.sql_validated = validated.validation_result.is_safe if validated else None
+            logging.getLogger(__name__).info("query_trace id=%s duration_ms=%.2f stages=%s success=%s", trace["trace_id"], (perf_counter()-start)*1000, trace["stage_latency_ms"], not final_state.get("error"))
+            return final_state
+        finally:
+            _trace.reset(token)
 
 
 # ============================================================================
