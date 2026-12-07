@@ -95,7 +95,7 @@ class TestSQLValidator:
         )
         result = validator.validate(sql)
         assert result.validation_result.is_safe
-        assert "LIMIT 1000" in result.safe_sql
+        assert "LIMIT 1000" in result.sql
 
     @pytest.mark.parametrize(
         "unsafe_sql",
@@ -127,7 +127,7 @@ class TestSQLValidator:
         )
         result = validator.validate(sql)
         assert result.validation_result.is_safe
-        assert "LIMIT 1000" in result.safe_sql
+        assert "LIMIT 1000" in result.sql
 
     def test_valid_limit_is_not_increased(self, validator):
         """Test that a LIMIT below the maximum is left unchanged."""
@@ -139,7 +139,7 @@ class TestSQLValidator:
         )
         result = validator.validate(sql)
         assert result.validation_result.is_safe
-        assert "LIMIT 100" in result.safe_sql
+        assert "LIMIT 100" in result.sql
 
     @pytest.mark.parametrize(
         "unsafe_sql",
