@@ -34,38 +34,58 @@ services:
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       LLM_PROVIDER: ${LLM_PROVIDER:-openai}
       LLM_MODEL: ${LLM_MODEL:-gpt-4-turbo-preview}
-
       # Database
       DATABASE_URL: ${DATABASE_URL}
-
-      # Backend
-      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      DATABASE_TYPE: postgresql
+      # Safety
+      MAX_RESULT_ROWS: 10000
+      ALLOWED_TABLES: orders,customers,products,order_line_items,sales_reps
+      BLOCKED_COLUMNS: ssn,credit_card,password
+      # Paths
+      CHROMA_PERSIST_DIR: /app/data/vector_store
+      AUDIT_LOG_PATH: /app/data/audit_logs
+      # App
+      APP_ENV: development
+      LOG_LEVEL: INFO
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+      OTEL_EXPORTER_OTLP_INSECURE: ${OTEL_EXPORTER_OTLP_INSECURE:-false}
+      AUDIT_LOG_ENABLED: ${AUDIT_LOG_ENABLED:-false}
     ports:
       - "127.0.0.1:8000:8000"
+    volumes:
+      - vector_store:/app/data/vector_store
+      - audit_logs:/app/data/audit_logs
     depends_on:
       database:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
     networks:
       - analyst-network
+    restart: unless-stopped
 
-  # Frontend (React + Vite)
+  # Frontend (React)
   frontend:
     build:
       context: ./frontend
       dockerfile: Dockerfile
     container_name: analyst-frontend
-    environment:
-      VITE_API_URL: ${VITE_API_URL:-http://localhost:8000}
     ports:
-      - "127.0.0.1:5173:5173"
+      - "127.0.0.1:3000:3000"
     depends_on:
       - backend
     networks:
       - analyst-network
-
-volumes:
-  postgres_data:
+    restart: unless-stopped
 
 networks:
   analyst-network:
     driver: bridge
+
+volumes:
+  postgres_data:
+  vector_store:
+  audit_logs:
