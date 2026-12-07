@@ -1,3 +1,5 @@
+![cover](docs/cover.png)
+
 # SQL + RAG Data Analyst Bot
 
 A production-grade AI-powered data analyst that combines Retrieval-Augmented Generation (RAG) with Text-to-SQL to answer business questions safely, accurately, and transparently.
