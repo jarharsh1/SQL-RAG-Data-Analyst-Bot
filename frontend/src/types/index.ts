@@ -17,7 +17,7 @@ export interface Citation {
 export interface TransparencyInfo {
   sql_executed: string;
   definitions_used: MetricDefinition[];
-  tables_accessed: Record<string, any>;
+  tables_accessed: string[];
   assumptions: string[];
   citations: Citation[];
   business_rules_applied: string[];
@@ -33,6 +33,13 @@ export interface QueryData {
 }
 
 export interface QueryMetadata {
+  trace_id?: string;
+  total_latency_ms?: number;
+  stage_latency_ms?: Record<string, number>;
+  llm_calls?: number;
+  prompt_tokens?: number | null;
+  completion_tokens?: number | null;
+  sql_validated?: boolean | null;
   execution_time_ms: number;
   rows_returned: number;
   timestamp: string;
