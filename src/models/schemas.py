@@ -171,7 +171,7 @@ class GeneratedSQL(BaseModel):
     assumptions: List[str] = Field(
         default_factory=list, description="Assumptions made during generation"
     )
-    confidence_score: float = Field(default=1.0, ge=0.0, le=1.0)
+    confidence_score: Optional[float] = Field(default=None, ge=0.0, le=1.0)
 
 
 class ValidationResult(BaseModel):
