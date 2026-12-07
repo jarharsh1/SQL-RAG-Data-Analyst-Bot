@@ -85,7 +85,10 @@ class SQLValidator:
 
         # 1. Parse SQL
         try:
-            ast = parse_one(sql, dialect="postgres")
+            statements = sqlglot.parse(sql, read="postgres")
+            if len(statements) != 1 or statements[0] is None:
+                raise ParseError("Exactly one SQL statement is required")
+            ast = statements[0]
             checks["syntax_valid"] = True
         except ParseError as e:
             errors.append(f"SQL parsing error: {str(e)}")
@@ -93,7 +96,8 @@ class SQLValidator:
             return self._create_invalid_result(sql, errors, warnings, checks)
 
         # 2. Check operation type (SELECT only)
-        if not isinstance(ast, Select):
+        if not isinstance(ast, Select) or any(ast.find_all(Insert, Update, Delete, Drop)) or ast.args.get("into"):
+
             operation_type = type(ast).__name__
             errors.append(
                 f"Only SELECT operations allowed. Found: {operation_type}"
@@ -112,6 +116,8 @@ class SQLValidator:
 
         # 4. Extract and validate columns
         columns = self._extract_columns(ast)
+        if any(not isinstance(star.parent, sqlglot.exp.Count) for star in ast.find_all(sqlglot.exp.Star)):
+            errors.append("Wildcard projections are not allowed; specify columns explicitly")
         checks["columns_validated"] = self._validate_columns(columns, errors, warnings)
 
         # 5. Check for dangerous patterns
@@ -125,7 +131,7 @@ class SQLValidator:
         )
 
         # 7. Enforce row limit
-        safe_sql = self._enforce_row_limit(ast, sql)
+        safe_sql = self._enforce_row_limit(ast, sql) if not errors else sql
         checks["row_limit_applied"] = True
 
         # Determine validation status
@@ -176,10 +182,8 @@ class SQLValidator:
             True if all tables are allowed
         """
         if not self.allowed_tables:
-            warnings.append(
-                "No table allowlist configured - all tables accessible (not recommended)"
-            )
-            return True
+            errors.append("No table allowlist configured")
+            return False
 
         invalid_tables = tables - self.allowed_tables
         if invalid_tables:
@@ -276,20 +280,11 @@ class SQLValidator:
         """
         max_rows = self.config.max_result_rows
 
-        # Check if LIMIT already exists
-        if ast.args.get("limit"):
-            existing_limit = ast.args["limit"]
-            # If existing limit is higher, replace it
-            try:
-                limit_value = int(str(existing_limit).strip())
-                if limit_value > max_rows:
-                    ast.args["limit"] = sqlglot.parse_one(f"{max_rows}").expression
-            except (ValueError, AttributeError):
-                # If we can't parse the limit, add our own
-                pass
-        else:
-            # Add LIMIT clause
-            ast.args["limit"] = sqlglot.parse_one(f"{max_rows}").expression
+        limit = ast.args.get("limit")
+        value = limit.expression if limit else None
+        if isinstance(value, sqlglot.exp.Literal) and value.is_int:
+            max_rows = min(max_rows, max(0, int(value.this)))
+        ast = ast.limit(max_rows)
 
         return ast.sql(dialect="postgres")
 
