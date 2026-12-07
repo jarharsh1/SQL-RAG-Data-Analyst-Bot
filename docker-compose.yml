@@ -10,7 +10,7 @@ services:
       POSTGRES_USER: analyst_user
       POSTGRES_PASSWORD: analyst_password
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./scripts/init_db.sql:/docker-entrypoint-initdb.d/init.sql
@@ -49,10 +49,10 @@ services:
       AUDIT_LOG_PATH: /app/data/audit_logs
 
       # App
-      APP_ENV: production
+      APP_ENV: development
       LOG_LEVEL: INFO
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     volumes:
       - vector_store:/app/data/vector_store
       - audit_logs:/app/data/audit_logs
@@ -74,10 +74,8 @@ services:
       context: ./frontend
       dockerfile: Dockerfile
     container_name: analyst-frontend
-    environment:
-      VITE_API_URL: http://localhost:8000
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     depends_on:
       - backend
     networks:
