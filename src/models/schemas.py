@@ -231,6 +231,14 @@ class TransparencyInfo(BaseModel):
 class QueryMetadata(BaseModel):
     """Query execution metadata."""
 
+    trace_id: Optional[str] = None
+    total_latency_ms: Optional[float] = None
+    stage_latency_ms: Dict[str, float] = Field(default_factory=dict)
+    llm_calls: Optional[int] = None
+    prompt_tokens: Optional[int] = None
+    completion_tokens: Optional[int] = None
+    sql_validated: Optional[bool] = None
+
     execution_time_ms: float
     rows_returned: int
     timestamp: datetime = Field(default_factory=datetime.utcnow)
