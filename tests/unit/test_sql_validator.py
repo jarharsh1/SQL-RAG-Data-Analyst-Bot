@@ -79,7 +79,7 @@ class TestSQLValidator:
     def test_enforce_row_limit(self, validator):
         """Test that row limit is enforced."""
         sql = GeneratedSQL(
-            sql="SELECT * FROM orders",
+            sql="SELECT customer_id FROM orders",
             tables_used=["orders"],
             definitions_applied=[],
             assumptions=[],
@@ -89,10 +89,24 @@ class TestSQLValidator:
         assert "LIMIT" in result.sql
         assert "1000" in result.sql
 
+    @pytest.mark.parametrize("query", [
+        "SELECT * FROM customers",
+        "SELECT customers.* FROM customers",
+        "SELECT customer_id FROM orders; SELECT customer_id FROM orders",
+    ])
+    def test_reject_unsafe_queries(self, validator, query):
+        result = validator.validate(GeneratedSQL(sql=query, tables_used=[], definitions_applied=[], assumptions=[]))
+        assert not result.validation_result.is_safe
+
+    def test_clamp_large_limit(self, validator):
+        result = validator.validate(GeneratedSQL(sql="SELECT customer_id FROM orders LIMIT 5000", tables_used=[], definitions_applied=[], assumptions=[]))
+        assert result.validation_result.is_safe
+        assert "LIMIT 1000" in result.sql
+
     def test_row_limit_not_exceeded(self, validator):
         """Test that existing LIMIT is not increased."""
         sql = GeneratedSQL(
-            sql="SELECT * FROM orders LIMIT 100",
+            sql="SELECT customer_id FROM orders LIMIT 100",
             tables_used=["orders"],
             definitions_applied=[],
             assumptions=[],
@@ -100,8 +114,7 @@ class TestSQLValidator:
 
         result = validator.validate(sql)
         assert result.validation_result.is_safe
-        # Should keep the existing LIMIT 100
-        assert "LIMIT" in result.sql
+        assert "LIMIT 100" in result.sql
 
 
 if __name__ == "__main__":
