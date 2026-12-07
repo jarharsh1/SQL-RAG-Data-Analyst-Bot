@@ -9,6 +9,8 @@ from time import perf_counter
 from uuid import uuid4
 import logging
 from src.utils.telemetry import trace_context as _trace
+from src.utils.monitoring import operation, observe_query, STAGES
+from opentelemetry.trace import Status, StatusCode
 from typing import Any, Dict
 
 from langgraph.graph import END, StateGraph
@@ -70,11 +72,17 @@ class AnalystAgent:
         def run(state):
             start = perf_counter()
             try:
-                return node(state)
+                with operation(name) as span:
+                    result = node(state)
+                    if result.get('error_state') == name:
+                        span.set_status(Status(StatusCode.ERROR))
+                    return result
             finally:
+                elapsed = perf_counter() - start
+                STAGES.labels(stage=name).observe(elapsed)
                 trace = _trace.get()
                 if trace is not None:
-                    trace['stage_latency_ms'][name] = (perf_counter() - start) * 1000
+                    trace['stage_latency_ms'][name] = elapsed * 1000
         return run
 
     def _build_graph(self) -> StateGraph:
@@ -370,7 +378,13 @@ class AnalystAgent:
         token = _trace.set(trace)
         start = perf_counter()
         try:
-            final_state = self.graph.invoke(initial_state)
+            with operation('analyst.query') as span:
+                context = span.get_span_context()
+                if context.is_valid:
+                    trace['trace_id'] = format(context.trace_id, '032x')
+                final_state = self.graph.invoke(initial_state)
+                if final_state.get('error'):
+                    span.set_status(Status(StatusCode.ERROR))
             response = final_state.get("response")
             if response:
                 response.metadata.trace_id = trace["trace_id"]
@@ -383,7 +397,11 @@ class AnalystAgent:
                 validated = final_state.get("validated_sql")
                 response.metadata.sql_validated = validated.validation_result.is_safe if validated else None
             logging.getLogger(__name__).info("query_trace id=%s duration_ms=%.2f stages=%s success=%s", trace["trace_id"], (perf_counter()-start)*1000, trace["stage_latency_ms"], not final_state.get("error"))
+            observe_query(start, 'error' if final_state.get('error') else 'success')
             return final_state
+        except Exception:
+            observe_query(start, 'error')
+            raise
         finally:
             _trace.reset(token)
 
