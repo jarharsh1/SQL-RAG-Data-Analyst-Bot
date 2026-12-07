@@ -16,7 +16,7 @@ flowchart LR
     E --> S[Summarize results]
 ```
 
-The backend uses Python, FastAPI, LangGraph, ChromaDB and SQLGlot. The repository includes a React frontend and Docker Compose services for local development.
+The backend uses Python, FastAPI, LangGraph, ChromaDB and SQLGlot. The repository includes a React frontend, CLI, sample data and Docker configuration.
 
 ## Local setup
 
@@ -47,9 +47,9 @@ For CSV-based experimentation see [CSV mode](CSV_MODE.md).
 
 ## Safety and limitations
 
-- The validator checks single SELECT statements, table allowlists, explicit column references and row limits.
+- The validator checks single SELECT statements, table allowlists, explicit column references and row limits. PostgreSQL execution uses a read-only transaction and a statement timeout. These controls are not a substitute for database-level permissions and restricted views. The validator is not a complete SQL sandbox; other SQL dialects and CSV execution require separate verification.
 
-- The API is intended for local development. Authentication and authorization are not implemented; audit logs are written locally.
+- The API is intended for local development. Authentication and authorization are not implemented; audit logs are local-only. Do not expose the service publicly or connect it to sensitive production data without additional controls.
 
 ## Tests
 
@@ -62,4 +62,4 @@ Regression tests cover blocked tables and columns, wildcard projections, multipl
 
 ## Status
 
-Development prototype. Remaining work includes reproducible integration tests, SQL dialect coverage, and a deployment guide.
+Development prototype. Remaining work includes reproducible integration tests, SQL dialect coverage, authenticated API access, dependency review and measured retrieval/SQL accuracy. Deployment configuration is provided, not evidence of a live production service.
