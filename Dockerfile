@@ -27,7 +27,7 @@ RUN useradd -m -u 1000 analyst && \
 
 # Install runtime dependencies
 RUN apt-get update && apt-get install -y \
-    libpq5 \
+    libpq5 curl \
     && rm -rf /var/lib/apt/lists/*
 
 # Copy Python dependencies from builder
@@ -35,6 +35,7 @@ COPY --from=builder /root/.local /home/analyst/.local
 
 # Copy application code
 COPY --chown=analyst:analyst src/ /app/src/
+COPY --chown=analyst:analyst scripts/ /app/scripts/
 COPY --chown=analyst:analyst data/examples/ /app/data/examples/
 COPY --chown=analyst:analyst .env.example /app/.env.example
 
