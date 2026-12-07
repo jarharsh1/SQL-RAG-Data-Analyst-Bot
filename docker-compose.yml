@@ -51,6 +51,9 @@ services:
       # App
       APP_ENV: development
       LOG_LEVEL: INFO
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+      OTEL_EXPORTER_OTLP_INSECURE: ${OTEL_EXPORTER_OTLP_INSECURE:-false}
+      AUDIT_LOG_ENABLED: ${AUDIT_LOG_ENABLED:-false}
     ports:
       - "127.0.0.1:8000:8000"
     volumes:
