@@ -1,10 +1,11 @@
 import axios from 'axios';
 import { QueryResponse } from '../types';
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
+const API_BASE_URL = import.meta.env.VITE_API_URL || '';
 
 const api = axios.create({
   baseURL: API_BASE_URL,
+  timeout: 120000,
   headers: {
     'Content-Type': 'application/json',
   },
@@ -18,11 +19,6 @@ export async function queryAnalyst(question: string, userId: string): Promise<Qu
     show_transparency: true,
   });
 
-  return response.data;
-}
-
-export async function getAuditLogs(userId: string): Promise<any[]> {
-  const response = await api.get(`/api/audit/${userId}`);
   return response.data;
 }
 
