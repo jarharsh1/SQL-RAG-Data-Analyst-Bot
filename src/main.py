@@ -5,6 +5,8 @@ Main entry point for the REST API.
 """
 
 from contextlib import asynccontextmanager
+import logging
+import os
 from typing import Dict
 
 from fastapi import FastAPI, HTTPException
@@ -50,8 +52,8 @@ app = FastAPI(
 # CORS middleware
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # Configure appropriately for production
-    allow_credentials=True,
+    allow_origins=[origin.strip() for origin in os.getenv("CORS_ORIGINS", "http://localhost:3000").split(",") if origin.strip()],
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -75,11 +77,13 @@ async def root() -> Dict[str, str]:
 @app.get("/health")
 async def health() -> Dict[str, str]:
     """Health check endpoint."""
+    if agent is None:
+        raise HTTPException(status_code=503, detail="Agent not initialized")
     return {"status": "healthy"}
 
 
 @app.post("/api/query", response_model=FinalResponse)
-async def query(request: QueryRequest) -> FinalResponse:
+def query(request: QueryRequest) -> FinalResponse:
     """
     Process a natural language query.
 
@@ -107,30 +111,14 @@ async def query(request: QueryRequest) -> FinalResponse:
 
         return response
 
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Query processing failed: {str(e)}")
+    except HTTPException:
+        raise
+    except Exception:
+        logging.exception("Query processing failed")
+        raise HTTPException(status_code=500, detail="Query processing failed")
 
 
-@app.get("/api/audit/{user_id}")
-async def get_audit_logs(user_id: str) -> JSONResponse:
-    """
-    Get audit logs for a user.
-
-    Args:
-        user_id: User identifier
-
-    Returns:
-        List of audit log entries
-    """
-    from src.utils.audit_logger import get_audit_logger
-
-    try:
-        audit_logger = get_audit_logger()
-        logs = audit_logger.read_logs(user_id=user_id)
-        return JSONResponse(content=[log.model_dump() for log in logs])
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Failed to fetch audit logs: {str(e)}")
-
+# Audit logs are local-only until authenticated access is implemented.
 
 # ============================================================================
 # Entry Point
