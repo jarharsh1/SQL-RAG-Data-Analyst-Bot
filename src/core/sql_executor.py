@@ -60,30 +60,33 @@ class SQLExecutor:
         Returns:
             Query result with data and metadata
         """
+        if not validated_sql.validation_result.is_safe:
+            return QueryResult(data=[], columns=[], row_count=0, execution_time_ms=0, truncated=False, error="SQL validation failed")
+        max_rows = int(validated_sql.safety_limits.get("max_rows", 10000))
         start_time = time.time()
 
         try:
             with self.engine.connect() as conn:
                 # Set query timeout (PostgreSQL syntax)
                 if self.config.type == "postgresql":
-                    timeout_ms = self.config.query_timeout * 1000
-                    conn.execute(text(f"SET statement_timeout = {timeout_ms}"))
+                    timeout_ms = min(self.config.query_timeout, int(validated_sql.safety_limits.get("timeout_seconds", self.config.query_timeout))) * 1000
+                    conn.execute(text("SET TRANSACTION READ ONLY"))
+                    conn.execute(text(f"SET LOCAL statement_timeout = {timeout_ms}"))
 
                 # Execute query
                 result_proxy = conn.execute(text(validated_sql.sql))
 
                 # Fetch results (limited by LIMIT clause in SQL)
-                rows = result_proxy.fetchall()
+                rows = result_proxy.fetchmany(max_rows + 1)
                 columns = list(result_proxy.keys())
 
                 # Convert to list of dicts
-                data = [dict(zip(columns, row)) for row in rows]
+                data = [dict(zip(columns, row)) for row in rows[:max_rows]]
 
                 execution_time_ms = (time.time() - start_time) * 1000
 
                 # Check if results were truncated
-                max_rows = validated_sql.safety_limits.get("max_rows", 10000)
-                truncated = len(data) >= max_rows
+                truncated = len(rows) > max_rows
 
                 return QueryResult(
                     data=data,
