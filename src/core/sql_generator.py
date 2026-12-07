@@ -91,7 +91,11 @@ class SQLGenerator:
             HumanMessage(content=user_prompt),
         ]
 
+        from src.utils.telemetry import record_llm_call
+        record_llm_call()
         response = self.llm.invoke(messages)
+        from src.utils.telemetry import record_usage
+        record_usage(response)
         sql = self._extract_sql(response.content)
 
         # Extract metadata
@@ -104,7 +108,7 @@ class SQLGenerator:
             tables_used=tables_used,
             definitions_applied=definitions_applied,
             assumptions=assumptions,
-            confidence_score=0.9,  # Could be computed based on context
+            confidence_score=None,
         )
 
     def _build_system_prompt(self) -> str:
