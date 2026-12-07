@@ -11,6 +11,7 @@ Uses ChromaDB for vector storage and semantic search.
 """
 
 from typing import List, Optional
+from ast import literal_eval
 
 import chromadb
 from chromadb.config import Settings as ChromaSettings
@@ -84,9 +85,11 @@ class RAGRetriever:
         search_query = self._build_search_query(parsed_question)
 
         # Search for relevant documents
+        if not self.collection.count():
+            return RetrievedContext()
         results = self.collection.query(
-            query_texts=[search_query],
-            n_results=top_k,
+            query_embeddings=[self.embeddings.embed_query(search_query)],
+            n_results=min(top_k, self.collection.count()),
             include=["documents", "metadatas", "distances"],
         )
 
@@ -139,7 +142,7 @@ class RAGRetriever:
 
         for doc, metadata, distance in zip(documents, metadatas, distances):
             # Calculate relevance score (1 - cosine distance)
-            relevance_score = 1 - distance
+            relevance_score = max(0.0, min(1.0, 1 - distance))
 
             # Create citation
             citation = Citation(
@@ -203,7 +206,7 @@ class RAGRetriever:
                 columns=metadata.get("columns", "").split(",") if metadata.get("columns") else [],
                 primary_key=metadata.get("primary_key"),
                 foreign_keys=(
-                    eval(metadata.get("foreign_keys", "{}"))
+                    literal_eval(metadata.get("foreign_keys", "{}"))
                     if metadata.get("foreign_keys")
                     else {}
                 ),
@@ -290,13 +293,15 @@ class RAGRetriever:
 
             ids.append(doc_id)
             texts.append(text)
-            metadatas.append({"type": doc_type, **metadata})
+            metadatas.append({"type": doc_type, **{k: v for k, v in metadata.items() if v is not None}})
 
+        if not texts:
+            return []
         # Generate embeddings in batch
         embeddings_list = self.embeddings.embed_documents(texts)
 
         # Add to collection
-        self.collection.add(
+        self.collection.upsert(
             ids=ids,
             documents=texts,
             embeddings=embeddings_list,
