@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { ChevronDown, ChevronUp, Database, Clock, FileText, Download, Copy, Check } from 'lucide-react';
 import { QueryResponse } from '../types';
 import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
@@ -165,7 +165,7 @@ export default function ResponseCard({ response }: ResponseCardProps) {
                 <div>
                   <h4 className="text-sm font-semibold text-purple-400 mb-2">Tables Accessed</h4>
                   <div className="flex flex-wrap gap-2">
-                    {Object.keys(response.transparency.tables_accessed).map((table) => (
+                    {response.transparency.tables_accessed.map((table) => (
                       <span key={table} className="bg-purple-900/30 text-purple-300 px-3 py-1 rounded-full text-sm">
                         {table}
                       </span>
