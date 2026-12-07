@@ -51,6 +51,8 @@ For CSV-based experimentation see [CSV mode](CSV_MODE.md).
 
 - The API is intended for local development. Authentication and authorization are not implemented; audit logs are local-only. Do not expose the service publicly or connect it to sensitive production data without additional controls.
 
+- Deployments must use a database role granted only SELECT on the approved tables.
+
 ## Tests
 
 ```bash
