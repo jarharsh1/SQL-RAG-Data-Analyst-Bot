@@ -1,0 +1,2 @@
+{"question":"Count all rows in the customers table. Name the result customer_count.","expected_rows":[{"customer_count":10}]}
+{"question":"Count all rows in the products table. Name the result product_count.","expected_rows":[{"product_count":10}]}
