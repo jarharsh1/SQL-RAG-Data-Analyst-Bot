@@ -7,10 +7,8 @@ Defines the agent workflow as a state machine using LangGraph.
 from datetime import datetime
 from time import perf_counter
 from uuid import uuid4
-from contextvars import ContextVar
 import logging
-
-_trace = ContextVar('query_trace', default=None)
+from src.utils.telemetry import trace_context as _trace
 from typing import Any, Dict
 
 from langgraph.graph import END, StateGraph
@@ -368,7 +366,7 @@ class AnalystAgent:
         }
 
         # Run graph
-        trace = {"trace_id": uuid4().hex, "stage_latency_ms": {}}
+        trace = {"trace_id": uuid4().hex, "stage_latency_ms": {}, "llm_calls": 0, "prompt_tokens": None, "completion_tokens": None}
         token = _trace.set(trace)
         start = perf_counter()
         try:
@@ -378,6 +376,9 @@ class AnalystAgent:
                 response.metadata.trace_id = trace["trace_id"]
                 response.metadata.total_latency_ms = (perf_counter() - start) * 1000
                 response.metadata.stage_latency_ms = trace["stage_latency_ms"]
+                response.metadata.llm_calls = trace["llm_calls"]
+                response.metadata.prompt_tokens = trace["prompt_tokens"]
+                response.metadata.completion_tokens = trace["completion_tokens"]
                 response.metadata.agent_state_history = final_state["state_history"]
                 validated = final_state.get("validated_sql")
                 response.metadata.sql_validated = validated.validation_result.is_safe if validated else None
